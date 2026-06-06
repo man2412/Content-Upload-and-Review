@@ -1,0 +1,259 @@
+{
+  "info": {
+    "name": "IMDb Content Upload and Review API",
+    "description": "API collection for uploading movie CSV data and querying the IMDb content database.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:5000",
+      "type": "string"
+    },
+    {
+      "key": "job_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Upload",
+      "item": [
+        {
+          "name": "Upload CSV File",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 202', () => pm.response.to.have.status(202));",
+                  "const json = pm.response.json();",
+                  "pm.test('Has job_id', () => pm.expect(json.data).to.have.property('job_id'));",
+                  "pm.collectionVariables.set('job_id', json.data.job_id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/upload",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "/path/to/movies_data_assignment.csv",
+                  "description": "CSV file to upload (update 'src' to your local path)"
+                }
+              ]
+            },
+            "description": "Upload a CSV file containing movie data. Returns a job_id for polling progress. The CSV is processed in the background; large files (up to 1 GB) are supported."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "status": "Accepted",
+              "code": 202,
+              "body": "{\n  \"success\": true,\n  \"message\": \"CSV upload received. Processing started in the background.\",\n  \"data\": {\n    \"job_id\": \"a1b2c3d4-...\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Job Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Has status field', () => pm.expect(json.data).to.have.property('status'));",
+                  "pm.test('Status is valid', () => {",
+                  "  const valid = ['pending','processing','completed','failed'];",
+                  "  pm.expect(valid).to.include(json.data.status);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/jobs/{{job_id}}",
+            "description": "Poll the status of a CSV processing job. Repeat until status is 'completed' or 'failed'.\n\nFields:\n- status: pending | processing | completed | failed\n- processed: rows successfully inserted\n- failed: rows that could not be parsed\n- error: error message when status == failed"
+          },
+          "response": [
+            {
+              "name": "Completed",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"success\": true,\n  \"message\": \"OK\",\n  \"data\": {\n    \"id\": \"a1b2c3d4-...\",\n    \"status\": \"completed\",\n    \"created_at\": \"2024-01-01T10:00:00+00:00\",\n    \"started_at\": \"2024-01-01T10:00:01+00:00\",\n    \"completed_at\": \"2024-01-01T10:02:35+00:00\",\n    \"processed\": 4803,\n    \"failed\": 0,\n    \"error\": null\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Movies",
+      "item": [
+        {
+          "name": "List Movies (default)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Has data array', () => pm.expect(json.data).to.be.an('array'));",
+                  "pm.test('Has meta', () => {",
+                  "  pm.expect(json.meta).to.have.property('page');",
+                  "  pm.expect(json.meta).to.have.property('per_page');",
+                  "  pm.expect(json.meta).to.have.property('total');",
+                  "  pm.expect(json.meta).to.have.property('total_pages');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"]
+            },
+            "description": "Returns page 1 with 20 results sorted by release_date descending."
+          }
+        },
+        {
+          "name": "List Movies - Filter by Year",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?year=1995",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [{ "key": "year", "value": "1995" }]
+            },
+            "description": "Filter movies released in 1995."
+          }
+        },
+        {
+          "name": "List Movies - Filter by Language",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?language=English",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [{ "key": "language", "value": "English" }]
+            },
+            "description": "Case-insensitive substring match on the languages array."
+          }
+        },
+        {
+          "name": "List Movies - Filter Year + Language",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?year=1995&language=English",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [
+                { "key": "year", "value": "1995" },
+                { "key": "language", "value": "English" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Movies - Sort by Release Date Asc",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?sort_by=release_date_asc",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [{ "key": "sort_by", "value": "release_date_asc" }]
+            }
+          }
+        },
+        {
+          "name": "List Movies - Sort by Release Date Desc",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?sort_by=release_date_desc",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [{ "key": "sort_by", "value": "release_date_desc" }]
+            }
+          }
+        },
+        {
+          "name": "List Movies - Sort by Rating Desc",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?sort_by=rating_desc",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [{ "key": "sort_by", "value": "rating_desc" }]
+            }
+          }
+        },
+        {
+          "name": "List Movies - Sort by Rating Asc",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?sort_by=rating_asc",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [{ "key": "sort_by", "value": "rating_asc" }]
+            }
+          }
+        },
+        {
+          "name": "List Movies - Custom Pagination",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?page=2&per_page=10",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [
+                { "key": "page", "value": "2" },
+                { "key": "per_page", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Movies - All Filters Combined",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/v1/movies?year=1995&language=English&sort_by=rating_desc&page=1&per_page=5",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "movies"],
+              "query": [
+                { "key": "year", "value": "1995" },
+                { "key": "language", "value": "English" },
+                { "key": "sort_by", "value": "rating_desc" },
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "5" }
+              ]
+            },
+            "description": "Example combining all available query parameters."
+          }
+        }
+      ]
+    }
+  ]
+}
